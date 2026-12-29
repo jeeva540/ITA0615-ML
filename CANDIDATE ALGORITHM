@@ -1,0 +1,205 @@
+
+import pandas as pd
+import matplotlib.pyplot as plt
+from itertools import product
+
+# STEP 1: Healthcare dataset
+
+data = {
+    'Fever': ['High', 'High', 'Low', 'High'],
+    'Cough': ['Yes', 'Yes', 'No', 'Yes'],
+    'Fatigue': ['No', 'Yes', 'Yes', 'Yes'],
+    'AgeGroup': ['Adult', 'Adult', 'Senior', 'Senior'],
+    'Treatment': ['Medicine', 'Medicine', 'Rest', 'Medicine'],
+    'Recovery': ['Yes', 'Yes', 'No', 'Yes']
+}
+
+df = pd.DataFrame(data)
+df.to_csv('Healthcare.csv', index=False)
+
+print("HEALTHCARE DATASET")
+print(df)
+
+attributes = list(df.columns[:-1])
+
+# STEP 2: Initialize S and G
+
+S = [['Ø'] * len(attributes)]
+G = [['?'] * len(attributes)]
+
+# STEP 3: Hypothesis functions
+
+def covers(h, x):
+    return all(a == '?' or a == b
+               for a, b in zip(h, x))
+
+def more_general(h1, h2):
+    return all(a == '?' or a == b
+               for a, b in zip(h1, h2))
+
+def remove_redundant(H):
+    H = list({tuple(h) for h in H})
+    return [
+        list(h) for h in H
+        if not any(
+            h != other and more_general(other, h)
+            for other in H
+        )
+    ]
+
+# STEP 4: Candidate Elimination
+
+for _, row in df.iterrows():
+
+    x = list(row[attributes])
+    label = row['Recovery']
+
+    if label == 'Yes':
+
+        G = [g for g in G if covers(g, x)]
+
+        new_S = []
+
+        for s in S:
+            h = s.copy()
+
+            for i in range(len(h)):
+                if h[i] == 'Ø':
+                    h[i] = x[i]
+                elif h[i] != x[i]:
+                    h[i] = '?'
+
+            new_S.append(h)
+
+        S = remove_redundant(new_S)
+
+    else:
+
+        S = [s for s in S if not covers(s, x)]
+
+        new_G = []
+
+        for g in G:
+
+            if covers(g, x):
+
+                for i in range(len(g)):
+
+                    if g[i] == '?':
+
+                        for value in df[attributes[i]].unique():
+
+                            if value != x[i]:
+
+                                h = g.copy()
+                                h[i] = value
+
+                                if any(
+                                    more_general(h, s)
+                                    for s in S
+                                ):
+                                    new_G.append(h)
+            else:
+                new_G.append(g)
+
+        G = remove_redundant(new_G)
+
+# STEP 5: Print boundaries
+
+print("\nSPECIFIC BOUNDARY S:")
+for s in S:
+    print(s)
+
+print("\nGENERAL BOUNDARY G:")
+for g in G:
+    print(g)
+
+# STEP 6: Generate Version Space
+
+domains = [
+    list(df[col].unique()) + ['?']
+    for col in attributes
+]
+
+version_space = []
+
+for h in product(*domains):
+
+    positive = all(
+        covers(h, list(row[attributes]))
+        for _, row in df[df['Recovery'] == 'Yes'].iterrows()
+    )
+
+    negative = all(
+        not covers(h, list(row[attributes]))
+        for _, row in df[df['Recovery'] == 'No'].iterrows()
+    )
+
+    if positive and negative:
+        version_space.append(list(h))
+
+print("\nCOMPLETE VERSION SPACE:")
+
+for i, h in enumerate(version_space, 1):
+    print("H", i, "=", h)
+
+print("\nTotal hypotheses:", len(version_space))
+
+# STEP 7: Draw Version Space Diagram
+
+fig, ax = plt.subplots(figsize=(14, 8))
+
+ax.set_title(
+    "Healthcare - Candidate Elimination Version Space",
+    fontsize=15
+)
+
+# General boundary
+ax.text(0.5, 0.90, "GENERAL BOUNDARY (G)",
+        ha='center', fontsize=12, color='blue')
+
+for i, g in enumerate(G):
+    ax.text(
+        0.5, 0.82 - i * 0.10,
+        "G" + str(i+1) + " : " + str(g),
+        ha='center',
+        bbox=dict(boxstyle='round',
+                  facecolor='lightblue')
+    )
+
+# Version space
+ax.text(0.5, 0.53, "VERSION SPACE",
+        ha='center', fontsize=12, color='darkorange')
+
+for i, h in enumerate(version_space):
+    ax.text(
+        0.5, 0.46 - i * 0.07,
+        "H" + str(i+1) + " : " + str(h),
+        ha='center',
+        fontsize=8,
+        bbox=dict(boxstyle='round',
+                  facecolor='lightyellow')
+    )
+
+# Specific boundary
+ax.text(0.5, 0.12, "SPECIFIC BOUNDARY (S)",
+        ha='center', fontsize=12, color='green')
+
+for i, s in enumerate(S):
+    ax.text(
+        0.5, 0.05 - i * 0.08,
+        "S" + str(i+1) + " : " + str(s),
+        ha='center',
+        bbox=dict(boxstyle='round',
+                  facecolor='lightgreen')
+    )
+
+ax.set_xlim(0, 1)
+ax.set_ylim(-0.1, 1)
+ax.axis('off')
+
+plt.tight_layout()
+plt.savefig('Healthcare_Version_Space.png', dpi=300)
+plt.show()
+
+print("\nHealthcare Version Space Diagram generated!")
